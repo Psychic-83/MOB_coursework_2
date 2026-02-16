@@ -52,51 +52,51 @@ class PFLocaliser(PFLocaliserBase):
         return self.particlecloud
 
     
-    # def update_particle_cloud(self, scan):
-    #     """
-    #     This should use the supplied laser scan to update the currentPoseWithCovariance
-    #         | scan (sensor_msgs.msg.LaserScan): laser scan to use for update
+    def update_particle_cloud(self, scan):
+        """
+        This should use the supplied laser scan to update the currentPoseWithCovariance
+            | scan (sensor_msgs.msg.LaserScan): laser scan to use for update
 
-    #      """
-    #     # self
+         """
+        # self
 
-    #     likelihoods = []
-    #     for x in self.particlecloud.poses:
-    #         likelihoods.append(self.sensor_model.get_weight(scan,x))
+        likelihoods = []
+        for x in self.particlecloud.poses:
+            likelihoods.append(self.sensor_model.get_weight(scan,x))
 
-    #     weights = np.array(likelihoods)
-    #     if np.sum(weights) > 0:
-    #         weights /= np.sum(weights)
-    #     else:
-    #         weights.fill(1.0/len(weights))
+        weights = np.array(likelihoods)
+        if np.sum(weights) > 0:
+            weights /= np.sum(weights)
+        else:
+            weights.fill(1.0/len(weights))
 
-    #     cdf = [weights[0]]
-    #     for i in range(1,len(weights)):
-    #         cdf.append(cdf[i-1] + weights[i])
+        cdf = [weights[0]]
+        for i in range(1,len(weights)):
+            cdf.append(cdf[i-1] + weights[i])
 
-    #     M = 700                          # Number of particles to sample
-    #     num_explore = 300                 # random guesses 5 percent 
-    #     threshhold = random.uniform(0,1/M)
+        M = 700                          # Number of particles to sample
+        num_explore = 300                 # random guesses 5 percent 
+        threshhold = random.uniform(0,1/M)
 
-    #     k = 0                               # index of the particle being added 
-    #     S = PoseArray()                        # final set with new weights   
-    #     u = [threshhold]                    # threshhold array 
-    #     for h in range(M):
-    #         while(u[h] > cdf[k]):
-    #             k +=1
-    #         new_pose = Pose()
-    #         new_pose.position.x = self.particlecloud.poses[k].position.x + random.gauss(0,0.05)
-    #         new_pose.position.y = self.particlecloud.poses[k].position.y + random.gauss(0,0.05)
-    #         new_pose.position.z = self.particlecloud.poses[k].position.z
-    #         new_pose.orientation = rotateQuaternion(self.particlecloud.poses[k].orientation, random.gauss(0,0.05))
-    #         S.poses.append(new_pose)
-    #         u.append(u[h] + 1/M) 
+        k = 0                               # index of the particle being added 
+        S = PoseArray()                        # final set with new weights   
+        u = [threshhold]                    # threshhold array 
+        for h in range(M):
+            while(u[h] > cdf[k]):
+                k +=1
+            new_pose = Pose()
+            new_pose.position.x = self.particlecloud.poses[k].position.x + random.gauss(0,0.05)
+            new_pose.position.y = self.particlecloud.poses[k].position.y + random.gauss(0,0.05)
+            new_pose.position.z = self.particlecloud.poses[k].position.z
+            new_pose.orientation = rotateQuaternion(self.particlecloud.poses[k].orientation, random.gauss(0,0.05))
+            S.poses.append(new_pose)
+            u.append(u[h] + 1/M) 
 
 
-    #     for j in range(num_explore):
-    #         S.poses.append(self.get_random_free_pose())
+        for j in range(num_explore):
+            S.poses.append(self.get_random_free_pose())
 
-    #     self.particlecloud = S
+        self.particlecloud = S
     
     # def update_particle_cloud(self, scan):
     #     """
@@ -104,19 +104,27 @@ class PFLocaliser(PFLocaliserBase):
     #         | scan (sensor_msgs.msg.LaserScan): laser scan to use for update
 
     #      """
-    #     #Augmented
-    #     M = 1000                          # Number of particles to sample
+            
+    #     # Adaptive + Augmented
+    #     m_min = 500
+    #     m_max = 2000
+    #     epsilon = 0.05
+    #     z = 2.33
+    #     bin_size = 0.0
+    #     res_xy = 0.1
+    #     res_theta = 0.17
+
     #     alpha_slow = 0.01
-    #     alpha_fast = 0.1
+    #     alpha_fast = 0.15
 
     #     w_average = 0.0
-        
+
+
+
     #     likelihoods = []
     #     for x in self.particlecloud.poses:
     #         likelihoods.append(self.sensor_model.get_weight(scan,x))
-    #         w_average += self.sensor_model.get_weight(scan,x)/M
-            
-
+    #         w_average += self.sensor_model.get_weight(scan,x)/len(self.particlecloud.poses)
 
     #     weights = np.array(likelihoods)
     #     if np.sum(weights) > 0:
@@ -132,104 +140,40 @@ class PFLocaliser(PFLocaliserBase):
     #     self.w_slow += alpha_slow*(w_average - self.w_slow)
     #     self.w_fast += alpha_fast*(w_average - self.w_fast)
 
-    #     threshhold = random.uniform(0,1/M)
-
-    #     k = 0                               # index of the particle being added 
+    #                                 # index of the particle being added 
     #     S = PoseArray()                        # final set with new weights   
-    #     u = threshhold                   # threshhold array 
-    #     for h in range(M):
+    #     Bins = set()
+    #     n = 0
+    #     k_new = 0
+    #     self.N = m_max
+
+    #     while(n < self.N or n < m_min) and n < m_max:
+    #         k = 0  
     #         if(random.random() < (max(0.0, 1 - self.w_fast/self.w_slow))):
     #             S.poses.append(self.get_random_free_pose())
     #         else:
-    #             while(u > cdf[k]):
+    #             u = random.random()   
+    #             while(u > cdf[k]) and k < len(cdf) - 1:
     #                 k +=1
     #             new_pose = Pose()
     #             new_pose.position.x = self.particlecloud.poses[k].position.x + random.gauss(0,0.05)
     #             new_pose.position.y = self.particlecloud.poses[k].position.y + random.gauss(0,0.05)
     #             new_pose.position.z = self.particlecloud.poses[k].position.z
     #             new_pose.orientation = rotateQuaternion(self.particlecloud.poses[k].orientation, random.gauss(0,0.05))
+    #             i_x = int(math.floor(new_pose.position.x/res_xy))
+    #             i_y = int(math.floor(new_pose.position.y/res_xy))
+    #             head = getHeading(new_pose.orientation)
+    #             i_theta = int(math.floor(head/res_theta))
+    #             bin_key = (i_x,i_y,i_theta)
+    #             if(bin_key not in Bins):
+    #                 Bins.add(bin_key)
+    #                 k_new += 1
+    #                 if(k_new > 1):
+    #                     self.N = ((k_new-1)/epsilon)*((1- (2/(9*(k_new -1))) + (math.sqrt(2/(9*(k_new -1))))*z )**3)
+
     #             S.poses.append(new_pose)
-    #             u += 1/M
-
+    #             n += 1
     #     self.particlecloud = S
-
-
-    def update_particle_cloud(self, scan):
-        """
-        This should use the supplied laser scan to update the currentPoseWithCovariance
-            | scan (sensor_msgs.msg.LaserScan): laser scan to use for update
-
-         """
-            
-        # Adaptive + Augmented
-        m_min = 500
-        m_max = 2000
-        epsilon = 0.05
-        z = 2.33
-        bin_size = 0.0
-        res_xy = 0.1
-        res_theta = 0.17
-
-        alpha_slow = 0.01
-        alpha_fast = 0.15
-
-        w_average = 0.0
-
-
-
-        likelihoods = []
-        for x in self.particlecloud.poses:
-            likelihoods.append(self.sensor_model.get_weight(scan,x))
-            w_average += self.sensor_model.get_weight(scan,x)/len(self.particlecloud.poses)
-
-        weights = np.array(likelihoods)
-        if np.sum(weights) > 0:
-            weights /= np.sum(weights)
-        else:
-            weights.fill(1.0/len(weights))
-
-        cdf = [weights[0]]
-        for i in range(1,len(weights)):
-            cdf.append(cdf[i-1] + weights[i])
-
-
-        self.w_slow += alpha_slow*(w_average - self.w_slow)
-        self.w_fast += alpha_fast*(w_average - self.w_fast)
-
-                                    # index of the particle being added 
-        S = PoseArray()                        # final set with new weights   
-        Bins = set()
-        n = 0
-        k_new = 0
-        self.N = m_max
-
-        while(n < self.N or n < m_min) and n < m_max:
-            k = 0  
-            if(random.random() < (max(0.0, 1 - self.w_fast/self.w_slow))):
-                S.poses.append(self.get_random_free_pose())
-            else:
-                u = random.random()   
-                while(u > cdf[k]) and k < len(cdf) - 1:
-                    k +=1
-                new_pose = Pose()
-                new_pose.position.x = self.particlecloud.poses[k].position.x + random.gauss(0,0.05)
-                new_pose.position.y = self.particlecloud.poses[k].position.y + random.gauss(0,0.05)
-                new_pose.position.z = self.particlecloud.poses[k].position.z
-                new_pose.orientation = rotateQuaternion(self.particlecloud.poses[k].orientation, random.gauss(0,0.05))
-                i_x = int(math.floor(new_pose.position.x/res_xy))
-                i_y = int(math.floor(new_pose.position.y/res_xy))
-                head = getHeading(new_pose.orientation)
-                i_theta = int(math.floor(head/res_theta))
-                bin_key = (i_x,i_y,i_theta)
-                if(bin_key not in Bins):
-                    Bins.add(bin_key)
-                    k_new += 1
-                    if(k_new > 1):
-                        self.N = ((k_new-1)/epsilon)*((1- (2/(9*(k_new -1))) + (math.sqrt(2/(9*(k_new -1))))*z )**3)
-
-                S.poses.append(new_pose)
-                n += 1
-        self.particlecloud = S
 
 
 
@@ -306,23 +250,19 @@ class PFLocaliser(PFLocaliserBase):
     def get_random_free_pose(self):
         if self.occupancy_map is not None:
             info = self.occupancy_map.info
-            # Extract dimensions and origin for clarity
             width, height, res = info.width, info.height, info.resolution
             ox, oy = info.origin.position.x, info.origin.position.y
 
             while True:
-                # 1. Pick a random pixel index in the 1D data array
-                # This is faster than picking meters and converting back
                 idx = random.randint(0, len(self.occupancy_map.data) - 1)
 
-                # 2. Check if that pixel is 0 (Free Space / White)
+                # Check if that pixel is 0 (Free Space / White)
                 if self.occupancy_map.data[idx] == 0:
-                    # 3. Convert that 1D index back to 2D grid coordinates (gx, gy)
                     gx = idx % width
                     gy = idx // width
                     
-                    # 4. Convert grid coordinates to world meters
-                    rx = ox + (gx * res) + (res / 2.0) # Add half-res to center in cell
+                    #Convert grid coordinates to world meters
+                    rx = ox + (gx * res) + (res / 2.0) 
                     ry = oy + (gy * res) + (res / 2.0)
 
                     p = Pose()
